@@ -1,0 +1,32 @@
+# Xcode / 构建产物
+build/
+dist/
+DerivedData/
+AppProxy.xcodeproj/
+*.xcarchive
+*.dmg
+*.zip
+*.xcuserdata
+xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+
+# macOS
+.DS_Store
+
+# 本地签名、证书与发布配置（严禁提交）
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.cer
+*.certSigningRequest
+*.key
+*.pem
+Config/*.env
+Config/Local.env
+Config/ExportOptions.plist
+Config/sparkle_eddsa_private.key
+
+# 内部开发过程文档
+DEVELOPMENT_PLAN.md

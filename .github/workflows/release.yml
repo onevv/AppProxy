@@ -1,0 +1,159 @@
+name: Build, Notarize & Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      skip_notary:
+        description: '跳过 Apple 公证（仅用于测试构建流程）'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Release macOS DMG
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Import Developer ID Certificate & Profiles
+        env:
+          DEVELOPMENT_TEAM: ${{ secrets.DEVELOPMENT_TEAM }}
+          DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          APP_PROFILE_BASE64: ${{ secrets.APP_PROFILE_BASE64 }}
+          EXT_PROFILE_BASE64: ${{ secrets.EXT_PROFILE_BASE64 }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          # 1. 创建临时构建钥匙串并设为默认
+          KEYCHAIN_PATH="$RUNNER_TEMP/appproxy-build.keychain-db"
+          KEYCHAIN_PASS="$(openssl rand -base64 24)"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+          security default-keychain -d user -s "$KEYCHAIN_PATH"
+
+          # 2. 导入 Developer ID Application 证书（.p12）
+          CERT_PATH="$RUNNER_TEMP/dev_id.p12"
+          echo -n "$DEVELOPER_ID_P12_BASE64" | base64 --decode > "$CERT_PATH"
+          security import "$CERT_PATH" \
+            -k "$KEYCHAIN_PATH" \
+            -P "${DEVELOPER_ID_P12_PASSWORD:-}" \
+            -A -t cert -f pkcs12
+          security set-key-partition-list \
+            -S apple-tool:,apple:,codesign: \
+            -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          rm -f "$CERT_PATH"
+
+          # 3. 安装两个 Developer ID Provisioning Profile，并自动提取其 Name
+          XCODE_PP_DIR="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          LEGACY_PP_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
+          mkdir -p "$XCODE_PP_DIR" "$LEGACY_PP_DIR"
+
+          install_profile() {
+            local b64="$1"
+            local tmp="$RUNNER_TEMP/tmp.provisionprofile"
+            echo -n "$b64" | base64 --decode > "$tmp"
+            local plist
+            plist="$(security cms -D -i "$tmp")"
+            local uuid name
+            uuid="$(echo "$plist" | plutil -extract UUID raw -)"
+            name="$(echo "$plist" | plutil -extract Name raw -)"
+            cp "$tmp" "$XCODE_PP_DIR/$uuid.provisionprofile"
+            cp "$tmp" "$LEGACY_PP_DIR/$uuid.provisionprofile"
+            rm -f "$tmp"
+            echo "$name"
+          }
+
+          APP_PROFILE_NAME="$(install_profile "$APP_PROFILE_BASE64")"
+          EXT_PROFILE_NAME="$(install_profile "$EXT_PROFILE_BASE64")"
+
+          # 4. 配置 notarytool 凭据（跳过公证模式除外）
+          NOTARY_PROFILE="appproxy-ci-notary"
+          if [[ "${{ inputs.skip_notary }}" != "true" ]]; then
+            xcrun notarytool store-credentials "$NOTARY_PROFILE" \
+              --apple-id "$APPLE_ID" \
+              --team-id "$DEVELOPMENT_TEAM" \
+              --password "$APPLE_APP_SPECIFIC_PASSWORD"
+          fi
+
+          # 5. 生成临时 Config/Local.env 供 scripts/release.sh 使用
+          cat > Config/Local.env <<EOF
+          DEVELOPMENT_TEAM="${DEVELOPMENT_TEAM}"
+          DEVELOPER_ID_SIGNING_IDENTITY="Developer ID Application"
+          APP_PROVISIONING_PROFILE="${APP_PROFILE_NAME}"
+          EXTENSION_PROVISIONING_PROFILE="${EXT_PROFILE_NAME}"
+          NOTARY_KEYCHAIN_PROFILE="${NOTARY_PROFILE}"
+          EOF
+
+      - name: Build, Sign & Notarize DMG
+        env:
+          SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
+        run: |
+          if [[ "${{ inputs.skip_notary }}" == "true" ]]; then
+            ./scripts/release.sh --skip-notary
+          else
+            ./scripts/release.sh
+          fi
+
+      - name: Upload Build Artifacts (Manual Run)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AppProxy-DMG
+          path: |
+            dist/AppProxy-v*.dmg
+            dist/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/AppProxy-v*.dmg
+            dist/AppProxy-v*.zip
+            dist/SHA256SUMS.txt
+            appcast.xml
+
+      - name: Publish appcast
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -euo pipefail
+          if ! grep -q "sparkle:edSignature" appcast.xml; then
+            echo "appcast.xml 没有签名条目，跳过提交。请配置 GitHub Secret SPARKLE_EDDSA_PRIVATE_KEY。"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add appcast.xml
+          if git diff --cached --quiet; then
+            echo "appcast.xml 无变更，跳过提交。"
+            exit 0
+          fi
+          git commit -m "Update Sparkle appcast for ${GITHUB_REF_NAME}"
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
+
+      - name: Clean up sensitive files
+        if: always()
+        run: |
+          rm -f Config/Local.env
+          security delete-keychain "$RUNNER_TEMP/appproxy-build.keychain-db" 2>/dev/null || true

@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AppProxy — Free Open-Source Per-App Proxy for macOS (No Global TUN)</title>
+  <meta name="description" content="AppProxy is a free, open-source per-app proxy tool for macOS 13.0+. Route selected apps and child processes through your SOCKS5 or HTTP proxy server without global TUN. Apple-notarized and built transparently on GitHub Actions." />
+  <meta name="keywords" content="AppProxy, macOS per-app proxy, per-app proxy macOS, macOS app proxy, transparent proxy macOS, open source macOS proxy, SOCKS5 proxy macOS, HTTP proxy macOS, no TUN proxy macOS, macOS 按应用代理, macOS 应用代理, macOS 透明代理, macOS 透明代理工具" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <meta name="author" content="onevv" />
+  <meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0b0b0e" media="(prefers-color-scheme: dark)" />
+  <link rel="canonical" href="https://onevv.github.io/AppProxy/" />
+  <link rel="icon" type="image/png" href="icon.png" />
+  <link rel="apple-touch-icon" href="icon.png" />
+
+  <!-- Open Graph / Social Sharing -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="AppProxy" />
+  <meta property="og:url" content="https://onevv.github.io/AppProxy/" />
+  <meta property="og:title" content="AppProxy — Per-App Proxy for macOS, No Global TUN Required" />
+  <meta property="og:description" content="Route only the apps you choose through your SOCKS5 or HTTP proxy server on macOS. Free, open-source (GPL-3.0), Apple-notarized, zero telemetry." />
+  <meta property="og:image" content="https://onevv.github.io/AppProxy/icon.png" />
+  <meta property="og:image:width" content="256" />
+  <meta property="og:image:height" content="256" />
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="AppProxy — Open-Source Per-App Proxy for macOS" />
+  <meta name="twitter:description" content="Send selected macOS apps through your proxy server without turning on global TUN. Free, Apple-notarized, and 100% built on GitHub Actions." />
+  <meta name="twitter:image" content="https://onevv.github.io/AppProxy/icon.png" />
+
+  <!-- Structured Data: SoftwareApplication & FAQPage -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "AppProxy",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "macOS 13.0+",
+        "url": "https://onevv.github.io/AppProxy/",
+        "downloadUrl": "https://github.com/onevv/AppProxy/releases/latest",
+        "image": "https://onevv.github.io/AppProxy/icon.png",
+        "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+        "description": "Free, open-source per-app proxy tool for macOS that routes selected applications and child processes to a SOCKS5 or HTTP proxy server without global TUN mode.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How do I proxy only a specific app on macOS without global TUN?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Install AppProxy into /Applications, enable its Network Extension in macOS System Settings, and add your target apps under App Rules. Only selected apps and their child processes are routed to your SOCKS5 or HTTP proxy server while all other apps stay direct."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which macOS versions and proxy protocols does AppProxy support?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "AppProxy supports macOS 13.0 and later. It automatically follows macOS system proxy settings (SOCKS5 and HTTP CONNECT) or lets you configure any manual proxy host and port."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is AppProxy free, open-source, and safe to verify?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. AppProxy is licensed under GNU GPL-3.0. Every DMG release is compiled, Developer ID signed, and Apple-notarized directly on GitHub Actions with public build logs and SHA-256 checksums, and it makes zero private network requests."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("appproxy-theme");
+        if (saved === "dark" || saved === "light") {
+          document.documentElement.setAttribute("data-theme", saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    :root {
+      --bg: #fbfbfd;
+      --surface: #ffffff;
+      --surface-subtle: #f3f4f6;
+      --border: rgba(29, 29, 31, 0.09);
+      --text: #1d1d1f;
+      --text-muted: #6e6e73;
+      --accent: #0071e3;
+      --accent-hover: #0077ed;
+      --accent-soft: rgba(0, 113, 227, 0.1);
+      --green: #16a34a;
+      --green-soft: rgba(22, 163, 74, 0.12);
+      --header-bg: rgba(251, 251, 253, 0.78);
+      --shadow-stage: 0 24px 64px -20px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.05);
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+      --text-heading: clamp(1.625rem, 2.6vw, 2.125rem);
+      --text-body: 1rem;
+      --text-sm: 0.875rem;
+      --radius-lg: 20px;
+      --radius-md: 12px;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #0b0b0e;
+      --surface: #141418;
+      --surface-subtle: #1c1c22;
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f5f5f7;
+      --text-muted: #9898a0;
+      --accent: #2997ff;
+      --accent-hover: #47a6ff;
+      --accent-soft: rgba(41, 151, 255, 0.14);
+      --green: #34d399;
+      --green-soft: rgba(52, 211, 153, 0.14);
+      --header-bg: rgba(11, 11, 14, 0.78);
+      --shadow-stage: 0 28px 72px -20px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0b0b0e;
+        --surface: #141418;
+        --surface-subtle: #1c1c22;
+        --border: rgba(255, 255, 255, 0.1);
+        --text: #f5f5f7;
+        --text-muted: #9898a0;
+        --accent: #2997ff;
+        --accent-hover: #47a6ff;
+        --accent-soft: rgba(41, 151, 255, 0.14);
+        --green: #34d399;
+        --green-soft: rgba(52, 211, 153, 0.14);
+        --header-bg: rgba(11, 11, 14, 0.78);
+        --shadow-stage: 0 28px 72px -20px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06);
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      font-size: var(--text-body);
+      line-height: 1.6;
+      color: var(--text);
+      background: var(--bg);
+      overflow-x: hidden;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .container {
+      width: min(1040px, 100% - 40px);
+      margin-inline: auto;
+    }
+
+    /* Header */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      background: var(--header-bg);
+      border-bottom: 1px solid transparent;
+      transition: border-color 180ms var(--ease-out);
+    }
+
+    .site-header.scrolled {
+      border-bottom-color: var(--border);
+    }
+
+    .header-inner {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.125rem;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+
+    .brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: block;
+    }
+
+    .nav-group {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: var(--text-sm);
+      color: var(--text-muted);
+    }
+
+    .nav-links a {
+      transition: color 160ms var(--ease-out);
+    }
+
+    .nav-links a:hover {
+      color: var(--text);
+    }
+
+    .lang-switch {
+      display: inline-flex;
+      padding: 2px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      font-size: var(--text-sm);
+    }
+
+    .lang-btn {
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.8125rem;
+      font-weight: 500;
+      padding: 4px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+    }
+
+    .lang-btn.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    .header-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .theme-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+    }
+
+    .theme-btn:hover {
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    .theme-btn svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    .theme-btn .icon-moon { display: block; }
+    .theme-btn .icon-sun { display: none; }
+    :root[data-theme="dark"] .theme-btn .icon-sun { display: block; }
+    :root[data-theme="dark"] .theme-btn .icon-moon { display: none; }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) .theme-btn .icon-sun { display: block; }
+      :root:not([data-theme="light"]) .theme-btn .icon-moon { display: none; }
+    }
+
+    /* Hero */
+    .hero {
+      padding: clamp(56px, 8vw, 96px) 0 clamp(64px, 8vw, 96px);
+      text-align: center;
+      background: radial-gradient(64% 48% at 50% 0%, var(--accent-soft), transparent 72%);
+    }
+
+    .hero-icon {
+      width: 120px;
+      height: 120px;
+      margin: 0 auto 28px;
+      display: block;
+      filter: drop-shadow(0 16px 32px rgba(0, 0, 0, 0.16));
+    }
+
+    .hero h1 {
+      font-size: clamp(2.125rem, 4.6vw, 3.625rem);
+      font-weight: 700;
+      line-height: 1.12;
+      letter-spacing: -0.03em;
+      max-width: 100%;
+      text-wrap: balance;
+      margin-inline: auto;
+    }
+
+    .hero-sub {
+      margin: 20px auto 32px;
+      max-width: 52ch;
+      color: var(--text-muted);
+      font-size: var(--text-body);
+    }
+
+    .cta-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      height: 48px;
+      padding: 0 26px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: var(--text-body);
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      transition: background-color 160ms var(--ease-out), transform 160ms var(--ease-out);
+    }
+
+    .cta-primary:hover {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    .cta-meta {
+      margin-top: 14px;
+      font-size: var(--text-sm);
+      color: var(--text-muted);
+    }
+
+    /* Interactive macOS Stage */
+    .stage-wrap {
+      margin-top: clamp(40px, 6vw, 60px);
+    }
+
+    .mac-window {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-stage);
+      overflow: hidden;
+      text-align: left;
+    }
+
+    .mac-titlebar {
+      height: 44px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-subtle);
+    }
+
+    .traffic-lights {
+      display: flex;
+      gap: 8px;
+    }
+
+    .traffic-lights span {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+    }
+
+    .dot-red { background: #ff5f57; }
+    .dot-yellow { background: #febc2e; }
+    .dot-green { background: #28c840; }
+
+    .window-title {
+      font-size: var(--text-sm);
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .window-hint {
+      font-size: var(--text-sm);
+      color: var(--text-muted);
+    }
+
+    .stage-body {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+    }
+
+    .app-list {
+      padding: 20px 24px;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .app-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      transition: background-color 160ms var(--ease-out);
+    }
+
+    .app-row:hover {
+      background: var(--surface-subtle);
+    }
+
+    .app-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .app-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      display: block;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+
+    .route-app {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .route-app img {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      display: block;
+      object-fit: contain;
+    }
+
+    .app-name {
+      font-weight: 600;
+      font-size: var(--text-body);
+      line-height: 1.25;
+    }
+
+    .app-desc {
+      font-size: var(--text-sm);
+      color: var(--text-muted);
+    }
+
+    /* Native macOS Switch */
+    .switch {
+      position: relative;
+      width: 40px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: var(--border);
+      transition: background-color 180ms var(--ease-out);
+    }
+
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      left: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+      transition: transform 180ms var(--ease-out);
+    }
+
+    .switch input:checked + .slider {
+      background: var(--accent);
+    }
+
+    .switch input:checked + .slider::before {
+      transform: translateX(16px);
+    }
+
+    .route-panel {
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .route-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .route-title {
+      font-size: var(--text-sm);
+      font-weight: 600;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .route-count {
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+
+    .route-items {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .route-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: var(--text-sm);
+      font-weight: 500;
+      background: var(--surface-subtle);
+    }
+
+    .route-line.proxied {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .route-line.direct {
+      color: var(--text-muted);
+    }
+
+    .route-empty {
+      font-size: var(--text-sm);
+      color: var(--text-muted);
+      padding: 8px 0;
+    }
+
+    /* Sections */
+    .section {
+      padding: clamp(56px, 7vw, 88px) 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .section h2 {
+      font-size: var(--text-heading);
+      font-weight: 700;
+      letter-spacing: -0.028em;
+      line-height: 1.18;
+      margin-bottom: 14px;
+    }
+
+    .section-lead {
+      color: var(--text-muted);
+      max-width: 60ch;
+      margin-bottom: 40px;
+    }
+
+    /* Feature Grid */
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 32px 48px;
+    }
+
+    .feature-item h3 {
+      font-size: var(--text-body);
+      font-weight: 650;
+      margin-bottom: 8px;
+      letter-spacing: -0.01em;
+    }
+
+    .feature-item p {
+      color: var(--text-muted);
+      max-width: 48ch;
+    }
+
+    /* Trust Band */
+    .trust-band {
+      background: var(--surface-subtle);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: clamp(52px, 6.5vw, 80px) 0;
+    }
+
+    .trust-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 32px;
+      margin-top: 32px;
+    }
+
+    .trust-item h3 {
+      font-size: var(--text-body);
+      font-weight: 650;
+      margin-bottom: 8px;
+    }
+
+    .trust-item p {
+      color: var(--text-muted);
+      font-size: var(--text-body);
+    }
+
+    .trust-link {
+      display: inline-block;
+      margin-top: 24px;
+      color: var(--accent);
+      font-size: var(--text-sm);
+      font-weight: 600;
+    }
+
+    .trust-link:hover {
+      text-decoration: underline;
+    }
+
+    /* Steps */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 32px;
+    }
+
+    .step-num {
+      font-size: var(--text-sm);
+      font-weight: 700;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 10px;
+    }
+
+    .step h3 {
+      font-size: var(--text-body);
+      font-weight: 650;
+      margin-bottom: 8px;
+    }
+
+    .step p {
+      color: var(--text-muted);
+    }
+
+    /* FAQ */
+    .faq-list {
+      display: flex;
+      flex-direction: column;
+      border-top: 1px solid var(--border);
+    }
+
+    .faq-item {
+      border-bottom: 1px solid var(--border);
+    }
+
+    .faq-item summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 20px 0;
+      font-size: var(--text-body);
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .faq-item summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .faq-item summary::after {
+      content: "+";
+      font-size: 1.25rem;
+      font-weight: 400;
+      color: var(--text-muted);
+      transition: transform 180ms var(--ease-out);
+    }
+
+    .faq-item[open] summary::after {
+      transform: rotate(45deg);
+    }
+
+    .faq-item p {
+      color: var(--text-muted);
+      padding: 0 0 20px;
+      max-width: 68ch;
+    }
+
+    /* Footer */
+    .site-footer {
+      border-top: 1px solid var(--border);
+      padding: 48px 0 56px;
+      font-size: var(--text-sm);
+      color: var(--text-muted);
+    }
+
+    .footer-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+    }
+
+    .footer-links a:hover {
+      color: var(--text);
+    }
+
+    .compliance {
+      max-width: 78ch;
+      line-height: 1.65;
+    }
+
+    @media (max-width: 820px) {
+      .nav-links {
+        display: none;
+      }
+
+      .stage-body {
+        grid-template-columns: 1fr;
+      }
+
+      .app-list {
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .feature-grid,
+      .trust-grid,
+      .steps-grid {
+        grid-template-columns: 1fr;
+        gap: 28px;
+      }
+
+      .window-hint {
+        display: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header" id="siteHeader">
+    <div class="container header-inner">
+      <a class="brand" href="#">
+        <img src="icon.png" alt="AppProxy" />
+        <span>AppProxy</span>
+      </a>
+      <div class="nav-group">
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#features" data-i18n="nav_features">Features</a>
+          <a href="#verifiable" data-i18n="nav_trust">Open Builds</a>
+          <a href="#quickstart" data-i18n="nav_start">Quick Start</a>
+          <a href="https://github.com/onevv/AppProxy" target="_blank" rel="noopener">GitHub</a>
+        </nav>
+        <div class="header-controls">
+          <button type="button" class="theme-btn" id="themeToggle" aria-label="Toggle theme" title="Toggle theme">
+            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="5" />
+              <line x1="12" y1="1" x2="12" y2="3" />
+              <line x1="12" y1="21" x2="12" y2="23" />
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+              <line x1="1" y1="12" x2="3" y2="12" />
+              <line x1="21" y1="12" x2="23" y2="12" />
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+            </svg>
+          </button>
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button type="button" class="lang-btn active" data-lang="en">EN</button>
+            <button type="button" class="lang-btn" data-lang="zh">中文</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <img class="hero-icon" src="icon.png" alt="AppProxy Icon" />
+        <h1 data-i18n="hero_title">Route only the apps you choose.</h1>
+        <p class="hero-sub" data-i18n="hero_sub">
+          A lightweight per-app proxy for macOS. Send selected apps and their child processes through your proxy server without turning on global TUN.
+        </p>
+        <a class="cta-primary" href="https://github.com/onevv/AppProxy/releases/latest">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span data-i18n="hero_cta">Download for macOS</span>
+        </a>
+        <p class="cta-meta" data-i18n="hero_meta">macOS 13.0+ &middot; Apple Notarized &middot; Open Source (GPL-3.0)</p>
+
+        <div class="stage-wrap">
+          <div class="mac-window">
+            <div class="mac-titlebar">
+              <div class="traffic-lights" aria-hidden="true">
+                <span class="dot-red"></span>
+                <span class="dot-yellow"></span>
+                <span class="dot-green"></span>
+              </div>
+              <div class="window-title" data-i18n="stage_title">AppProxy &middot; App Rules</div>
+              <div class="window-hint" data-i18n="stage_hint">Toggle any app to preview routing</div>
+            </div>
+            <div class="stage-body">
+              <div class="app-list" id="appList"></div>
+              <div class="route-panel">
+                <div class="route-group">
+                  <div class="route-title">
+                    <span data-i18n="route_proxied">Via Proxy Server (SOCKS5 / HTTP)</span>
+                    <span class="route-count" id="proxiedCount">0</span>
+                  </div>
+                  <div class="route-items" id="proxiedList"></div>
+                </div>
+                <div class="route-group">
+                  <div class="route-title">
+                    <span data-i18n="route_direct">Direct Connection (Untouched)</span>
+                    <span class="route-count" id="directCount">0</span>
+                  </div>
+                  <div class="route-items" id="directList"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="container">
+        <h2 data-i18n="feat_heading">Built for clean, predictable local routing.</h2>
+        <p class="section-lead" data-i18n="feat_lead">
+          Desktop apps and background helpers often ignore system proxy settings. AppProxy handles only the apps you pick, leaving the rest of your Mac fast and undisturbed.
+        </p>
+        <div class="feature-grid">
+          <div class="feature-item">
+            <h3 data-i18n="f1_t">Per-app precision</h3>
+            <p data-i18n="f1_d">Choose apps directly from /Applications or add custom executable paths. Background helper and child processes are matched automatically.</p>
+          </div>
+          <div class="feature-item">
+            <h3 data-i18n="f2_t">Auto-follow system proxy</h3>
+            <p data-i18n="f2_d">Monitors macOS system proxy changes and hot-reloads ports automatically, with manual SOCKS5 or HTTP override available anytime.</p>
+          </div>
+          <div class="feature-item">
+            <h3 data-i18n="f3_t">Optional QUIC blocking</h3>
+            <p data-i18n="f3_d">Block UDP 443 solely for selected apps so they cleanly fall back to TCP and never bypass your proxy server.</p>
+          </div>
+          <div class="feature-item">
+            <h3 data-i18n="f4_t">Live logs and auto-recovery</h3>
+            <p data-i18n="f4_d">Inspect matched connections in real time, get instant warnings if your upstream proxy stops, and recover seamlessly after sleep or Wi-Fi changes.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="trust-band" id="verifiable">
+      <div class="container">
+        <h2 data-i18n="trust_heading">100% built from public source on GitHub.</h2>
+        <p class="section-lead" data-i18n="trust_lead">
+          Every release binary is compiled directly from this repository with zero hidden code and zero private network requests.
+        </p>
+        <div class="trust-grid">
+          <div class="trust-item">
+            <h3 data-i18n="t1_t">Automated GitHub Actions builds</h3>
+            <p data-i18n="t1_d">Each DMG is built, Developer ID signed, and Apple-notarized directly on GitHub Actions with public logs and SHA-256 checksums.</p>
+          </div>
+          <div class="trust-item">
+            <h3 data-i18n="t2_t">Zero private network requests</h3>
+            <p data-i18n="t2_d">AppProxy never calls home. Beyond forwarding your chosen apps to your configured proxy server, it makes zero outbound connections.</p>
+          </div>
+          <div class="trust-item">
+            <h3 data-i18n="t3_t">Open source under GPL-3.0</h3>
+            <p data-i18n="t3_d">Read every line of code, inspect the exact build workflow, or compile your own copy directly from source.</p>
+          </div>
+        </div>
+        <a class="trust-link" href="https://github.com/onevv/AppProxy/actions" target="_blank" rel="noopener" data-i18n="trust_link">
+          Inspect public build workflows on GitHub &rarr;
+        </a>
+      </div>
+    </section>
+
+    <section class="section" id="quickstart">
+      <div class="container">
+        <h2 data-i18n="start_heading">Up and running in three steps.</h2>
+        <p class="section-lead" data-i18n="start_lead">
+          Works on macOS 13.0 and later with any SOCKS5 or HTTP proxy service.
+        </p>
+        <div class="steps-grid">
+          <div class="step">
+            <div class="step-num">1</div>
+            <h3 data-i18n="s1_t">Install into Applications</h3>
+            <p data-i18n="s1_d">Download the latest notarized DMG from GitHub Releases and drag AppProxy.app into your Applications folder.</p>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <h3 data-i18n="s2_t">Enable Network Extension</h3>
+            <p data-i18n="s2_d">Click Install Extension in AppProxy, then open System Settings &rarr; General &rarr; Login Items &amp; Extensions &rarr; Network Extensions and enable AppProxy.</p>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <h3 data-i18n="s3_t">Pick apps and go</h3>
+            <p data-i18n="s3_d">Turn on the proxy switch and add your target apps in App Rules. Changes take effect immediately without restarting.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="container">
+        <h2 data-i18n="faq_heading">Frequently asked questions.</h2>
+        <p class="section-lead" data-i18n="faq_lead">
+          Common questions about per-app proxying, compatibility, and build transparency on macOS.
+        </p>
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary data-i18n="q1">How do I route only one app through a proxy on macOS without global TUN?</summary>
+            <p data-i18n="a1">Install AppProxy into /Applications, enable its Network Extension in System Settings, and add your target app in App Rules. Only selected apps and their child processes are forwarded to your proxy server while all other apps stay direct.</p>
+          </details>
+          <details class="faq-item">
+            <summary data-i18n="q2">Which macOS versions and proxy protocols are supported?</summary>
+            <p data-i18n="a2">AppProxy supports macOS 13.0 and later. It works with any SOCKS5 or HTTP CONNECT proxy service, either by automatically following macOS system proxy settings or via a manual host and port.</p>
+          </details>
+          <details class="faq-item">
+            <summary data-i18n="q3">Does AppProxy include proxy servers or collect any user data?</summary>
+            <p data-i18n="a3">No. AppProxy is strictly a local traffic routing and debugging utility. It does not provide proxy nodes or VPN services, and it makes zero private network requests or telemetry calls.</p>
+          </details>
+          <details class="faq-item">
+            <summary data-i18n="q4">How can I verify that the downloaded DMG matches the open-source code?</summary>
+            <p data-i18n="a4">Every official DMG is compiled, Developer ID signed, and Apple-notarized directly on GitHub Actions from the public repository. You can inspect the workflow logs and verify the SHA-256 checksum on the Releases page.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top">
+        <div data-i18n="footer_star">If AppProxy keeps your workflow clean, consider starring it on GitHub.</div>
+        <div class="footer-links">
+          <a href="https://github.com/onevv/AppProxy" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/onevv/AppProxy/releases" target="_blank" rel="noopener" data-i18n="footer_releases">Releases</a>
+          <a href="https://github.com/onevv/AppProxy/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 License</a>
+        </div>
+      </div>
+      <p class="compliance" data-i18n="footer_compliance">
+        Compliance Notice: AppProxy is strictly a local network routing and developer debugging utility for macOS. It does not include, provide, or recommend any proxy nodes, VPN services, or circumvention services. Users must comply with all applicable local laws and regulations and assume full responsibility for their use of this software.
+      </p>
+    </div>
+  </footer>
+
+  <script>
+    const I18N = {
+      en: {
+        nav_features: "Features",
+        nav_trust: "Open Builds",
+        nav_start: "Quick Start",
+        hero_title: "Route only the apps you choose.",
+        hero_sub: "A lightweight per-app proxy for macOS. Send selected apps and their child processes through your proxy server without turning on global TUN.",
+        hero_cta: "Download for macOS",
+        hero_meta: "macOS 13.0+ · Apple Notarized · Open Source (GPL-3.0)",
+        stage_title: "AppProxy · App Rules",
+        stage_hint: "Toggle any app to preview routing",
+        route_proxied: "Via Proxy Server (SOCKS5 / HTTP)",
+        route_direct: "Direct Connection (Untouched)",
+        route_none: "No apps selected",
+        badge_proxy: "Proxied",
+        badge_direct: "Direct",
+        feat_heading: "Built for clean, predictable local routing.",
+        feat_lead: "Desktop apps and background helpers often ignore system proxy settings. AppProxy handles only the apps you pick, leaving the rest of your Mac fast and undisturbed.",
+        f1_t: "Per-app precision",
+        f1_d: "Choose apps directly from /Applications or add custom executable paths. Background helper and child processes are matched automatically.",
+        f2_t: "Auto-follow system proxy",
+        f2_d: "Monitors macOS system proxy changes and hot-reloads ports automatically, with manual SOCKS5 or HTTP override available anytime.",
+        f3_t: "Optional QUIC blocking",
+        f3_d: "Block UDP 443 solely for selected apps so they cleanly fall back to TCP and never bypass your proxy server.",
+        f4_t: "Live logs and auto-recovery",
+        f4_d: "Inspect matched connections in real time, get instant warnings if your upstream proxy stops, and recover seamlessly after sleep or Wi-Fi changes.",
+        trust_heading: "100% built from public source on GitHub.",
+        trust_lead: "Every release binary is compiled directly from this repository with zero hidden code and zero private network requests.",
+        t1_t: "Automated GitHub Actions builds",
+        t1_d: "Each DMG is built, Developer ID signed, and Apple-notarized directly on GitHub Actions with public logs and SHA-256 checksums.",
+        t2_t: "Zero private network requests",
+        t2_d: "AppProxy never calls home. Beyond forwarding your chosen apps to your configured proxy server, it makes zero outbound connections.",
+        t3_t: "Open source under GPL-3.0",
+        t3_d: "Read every line of code, inspect the exact build workflow, or compile your own copy directly from source.",
+        trust_link: "Inspect public build workflows on GitHub →",
+        start_heading: "Up and running in three steps.",
+        start_lead: "Works on macOS 13.0 and later with any SOCKS5 or HTTP proxy service.",
+        s1_t: "Install into Applications",
+        s1_d: "Download the latest notarized DMG from GitHub Releases and drag AppProxy.app into your Applications folder.",
+        s2_t: "Enable Network Extension",
+        s2_d: "Click Install Extension in AppProxy, then open System Settings → General → Login Items & Extensions → Network Extensions and enable AppProxy.",
+        s3_t: "Pick apps and go",
+        s3_d: "Turn on the proxy switch and add your target apps in App Rules. Changes take effect immediately without restarting.",
+        faq_heading: "Frequently asked questions.",
+        faq_lead: "Common questions about per-app proxying, compatibility, and build transparency on macOS.",
+        q1: "How do I route only one app through a proxy on macOS without global TUN?",
+        a1: "Install AppProxy into /Applications, enable its Network Extension in System Settings, and add your target app in App Rules. Only selected apps and their child processes are forwarded to your proxy server while all other apps stay direct.",
+        q2: "Which macOS versions and proxy protocols are supported?",
+        a2: "AppProxy supports macOS 13.0 and later. It works with any SOCKS5 or HTTP CONNECT proxy service, either by automatically following macOS system proxy settings or via a manual host and port.",
+        q3: "Does AppProxy include proxy servers or collect any user data?",
+        a3: "No. AppProxy is strictly a local traffic routing and debugging utility. It does not provide proxy nodes or VPN services, and it makes zero private network requests or telemetry calls.",
+        q4: "How can I verify that the downloaded DMG matches the open-source code?",
+        a4: "Every official DMG is compiled, Developer ID signed, and Apple-notarized directly on GitHub Actions from the public repository. You can inspect the workflow logs and verify the SHA-256 checksum on the Releases page.",
+        footer_star: "If AppProxy keeps your workflow clean, consider starring it on GitHub.",
+        footer_releases: "Releases",
+        footer_compliance: "Compliance Notice: AppProxy is strictly a local network routing and developer debugging utility for macOS. It does not include, provide, or recommend any proxy nodes, VPN services, or circumvention services. Users must comply with all applicable local laws and regulations and assume full responsibility for their use of this software."
+      },
+      zh: {
+        nav_features: "核心特性",
+        nav_trust: "透明构建",
+        nav_start: "快速上手",
+        hero_title: "只让你选中的应用走代理",
+        hero_sub: "轻量级 macOS 按应用代理工具。无需开启全局 TUN，精准将指定应用及其子进程转发至代理服务，其余软件保持原生直连。",
+        hero_cta: "下载 macOS 安装包",
+        hero_meta: "macOS 13.0+ · Apple 官方公证 · GPL-3.0 开源",
+        stage_title: "AppProxy · 应用规则",
+        stage_hint: "点击下方开关体验分流效果",
+        route_proxied: "经由代理服务 (SOCKS5 / HTTP)",
+        route_direct: "原生直连（完全不受影响）",
+        route_none: "当前无应用",
+        badge_proxy: "已代理",
+        badge_direct: "直连",
+        feat_heading: "为清晰、克制的本地流量分流而生。",
+        feat_lead: "不少桌面应用和后台进程会忽略系统代理设置。AppProxy 只接管你主动勾选的应用，让电脑上其它所有软件保持高速直连。",
+        f1_t: "按应用精准接管",
+        f1_d: "直接从 /Applications 勾选应用或添加自定义路径，后台辅助进程与子进程自动一并匹配。",
+        f2_t: "自动跟随系统代理",
+        f2_d: "实时监听 macOS 系统代理变更并热更新端口，也支持随时手动指定 SOCKS5 或 HTTP 代理地址。",
+        f3_t: "按需拦截 QUIC",
+        f3_d: "仅对勾选的应用拦截 UDP 443，让其平滑回退到 TCP 协议，不再悄悄绕过代理服务。",
+        f4_t: "实时日志与断网自愈",
+        f4_d: "实时查看代理命中记录；上游代理断开时秒级提醒，休眠唤醒或切换 Wi-Fi 后自动恢复会话。",
+        trust_heading: "100% 由 GitHub 公开源码自动构建。",
+        trust_lead: "每一个正式安装包都直接基于本仓库代码自动编译与公证，绝无私货，零私有网络请求。",
+        t1_t: "GitHub Actions 全程透明构建",
+        t1_d: "所有 DMG 均由 GitHub Actions 自动编译、Developer ID 签名并经 Apple 公证，构建日志公开且附带 SHA-256 校验和。",
+        t2_t: "零私有网络请求",
+        t2_d: "除了将你选中的应用转发至你指定的代理服务外，AppProxy 不向任何开发者或第三方服务器发起网络请求，无统计、无遥测。",
+        t3_t: "GPL-3.0 完全开源",
+        t3_d: "你可以随时审计每一行源码与构建脚本，或直接从源码自行编译安装。",
+        trust_link: "前往 GitHub 查看公开构建记录 →",
+        start_heading: "三步即可开始使用。",
+        start_lead: "支持 macOS 13.0 及以上版本，兼容任意 SOCKS5 / HTTP 代理服务。",
+        s1_t: "拖入应用程序目录",
+        s1_d: "从 GitHub Releases 下载经 Apple 公证的 DMG 安装包，将 AppProxy.app 拖入 Applications 目录。",
+        s2_t: "开启网络扩展权限",
+        s2_d: "在 AppProxy 中点击「安装扩展」，然后前往 系统设置 → 通用 → 登录项与扩展 → 网络扩展 开启 AppProxy。",
+        s3_t: "勾选应用即刻生效",
+        s3_d: "打开代理总开关并在「应用规则」中添加目标应用，规则实时热更新，无需重启。",
+        faq_heading: "常见问题",
+        faq_lead: "关于 macOS 按应用代理、系统兼容性与透明构建的常见疑问。",
+        q1: "如何在 macOS 上不开全局 TUN，只让单个应用走代理？",
+        a1: "将 AppProxy 拖入 /Applications，在系统设置中开启网络扩展，然后在「应用规则」中勾选目标应用即可。只有你选中的应用及其后台子进程会转发至你配置的代理服务，其它软件保持直连。",
+        q2: "支持哪些 macOS 版本和代理协议？",
+        a2: "支持 macOS 13.0 及以上版本，兼容任意 SOCKS5 与 HTTP CONNECT 代理服务，支持自动跟随系统代理或手动填写代理主机与端口。",
+        q3: "AppProxy 是否内置代理节点或收集用户数据？",
+        a3: "完全没有。AppProxy 仅为本地网络路由与开发调试工具，不提供任何代理节点或翻墙服务，且不向任何开发者或第三方服务器发起私有网络请求。",
+        q4: "如何确认下载的 DMG 安装包与 GitHub 开源代码一致？",
+        a4: "每一个正式发布的 DMG 均直接由 GitHub Actions 基于公开仓库代码自动编译、签名并经 Apple 公证。你可以在 Actions 查看完整公开构建日志，并用 Releases 提供的 SHA-256 校验文件核对。",
+        footer_star: "如果 AppProxy 帮你告别了反复开关全局 TUN 的烦恼，欢迎去 GitHub 点个 Star。",
+        footer_releases: "下载版本",
+        footer_compliance: "合规声明：AppProxy 仅作为 macOS 本地网络流量路由与开发调试工具，不内置、不提供、不推荐任何代理节点服务或翻墙服务。使用者须严格遵守当地法律法规，并自行承担因使用本软件产生的一切后果与法律责任。"
+      }
+    };
+
+    const DEMO_APPS = [
+      { id: "antigravity", icon: "apps/antigravity.png", name: { en: "Antigravity", zh: "Antigravity" }, desc: { en: "Main app & background agents", zh: "主进程及后台子进程" }, enabled: true },
+      { id: "vscode", icon: "apps/vscode.png", name: { en: "VS Code", zh: "VS Code" }, desc: { en: "Editor & extension host", zh: "编辑器及后台扩展进程" }, enabled: true },
+      { id: "docker", icon: "apps/docker.svg", name: { en: "Docker Desktop", zh: "Docker Desktop" }, desc: { en: "Container & image pulls", zh: "容器与镜像拉取进程" }, enabled: false },
+      { id: "chrome", icon: "apps/chrome.png", name: { en: "Google Chrome", zh: "Google Chrome" }, desc: { en: "Everyday web browsing", zh: "日常网页浏览" }, enabled: false },
+      { id: "term", icon: "apps/terminal.png", name: { en: "Terminal", zh: "Terminal 终端" }, desc: { en: "CLI & build tools", zh: "命令行与构建工具" }, enabled: false },
+      { id: "safari", icon: "apps/safari.png", name: { en: "Safari", zh: "Safari 浏览器" }, desc: { en: "Direct native browsing", zh: "保持原生直连" }, enabled: false }
+    ];
+
+    function detectInitialLang() {
+      try {
+        const saved = localStorage.getItem("appproxy-lang");
+        if (saved === "zh" || saved === "en") return saved;
+      } catch (e) {}
+
+      // 优先检查浏览器首选语言列表
+      const langs = Array.isArray(navigator.languages) && navigator.languages.length
+        ? navigator.languages
+        : [navigator.language || ""];
+      if (langs.some((l) => String(l).toLowerCase().startsWith("zh"))) {
+        return "zh";
+      }
+
+      // 补充检查中国时区（兼容英文系统但位于中国的用户）
+      try {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+        if (/^Asia\/(Shanghai|Chongqing|Harbin|Urumqi|Hong_Kong|Macau|Taipei)$/i.test(tz)) {
+          return "zh";
+        }
+      } catch (e) {}
+
+      return "en";
+    }
+
+    let currentLang = detectInitialLang();
+
+    function renderStage() {
+      const t = I18N[currentLang];
+      const appListEl = document.getElementById("appList");
+      const proxiedEl = document.getElementById("proxiedList");
+      const directEl = document.getElementById("directList");
+
+      appListEl.innerHTML = DEMO_APPS.map((app, idx) => `
+        <label class="app-row">
+          <div class="app-info">
+            <img class="app-icon" src="${app.icon}" alt="${app.name[currentLang]}" width="36" height="36" />
+            <div>
+              <div class="app-name">${app.name[currentLang]}</div>
+              <div class="app-desc">${app.desc[currentLang]}</div>
+            </div>
+          </div>
+          <span class="switch">
+            <input type="checkbox" ${app.enabled ? "checked" : ""} data-idx="${idx}" />
+            <span class="slider"></span>
+          </span>
+        </label>
+      `).join("");
+
+      appListEl.querySelectorAll("input[type='checkbox']").forEach((input) => {
+        input.addEventListener("change", (e) => {
+          const i = Number(e.target.dataset.idx);
+          DEMO_APPS[i].enabled = e.target.checked;
+          renderStage();
+        });
+      });
+
+      const proxied = DEMO_APPS.filter((a) => a.enabled);
+      const direct = DEMO_APPS.filter((a) => !a.enabled);
+
+      document.getElementById("proxiedCount").textContent = proxied.length;
+      document.getElementById("directCount").textContent = direct.length;
+
+      proxiedEl.innerHTML = proxied.length
+        ? proxied.map((a) => `<div class="route-line proxied"><span class="route-app"><img src="${a.icon}" alt="" width="18" height="18" />${a.name[currentLang]}</span><span>${t.badge_proxy}</span></div>`).join("")
+        : `<div class="route-empty">${t.route_none}</div>`;
+
+      directEl.innerHTML = direct.length
+        ? direct.map((a) => `<div class="route-line direct"><span class="route-app"><img src="${a.icon}" alt="" width="18" height="18" />${a.name[currentLang]}</span><span>${t.badge_direct}</span></div>`).join("")
+        : `<div class="route-empty">${t.route_none}</div>`;
+    }
+
+    function applyLang(lang, persist) {
+      currentLang = lang;
+      document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+      document.title = lang === "zh"
+        ? "AppProxy — macOS 按应用透明代理工具（无需全局 TUN）"
+        : "AppProxy — Free Open-Source Per-App Proxy for macOS (No Global TUN)";
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const key = el.getAttribute("data-i18n");
+        if (I18N[lang][key]) el.textContent = I18N[lang][key];
+      });
+      document.querySelectorAll(".lang-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.lang === lang);
+      });
+      if (persist) {
+        try {
+          localStorage.setItem("appproxy-lang", lang);
+        } catch (e) {}
+      }
+      renderStage();
+    }
+
+    document.querySelectorAll(".lang-btn").forEach((btn) => {
+      btn.addEventListener("click", () => applyLang(btn.dataset.lang, true));
+    });
+
+    function isDarkActive() {
+      const explicit = document.documentElement.getAttribute("data-theme");
+      if (explicit === "dark") return true;
+      if (explicit === "light") return false;
+      return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    }
+
+    document.getElementById("themeToggle").addEventListener("click", () => {
+      const next = isDarkActive() ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      try {
+        localStorage.setItem("appproxy-theme", next);
+      } catch (e) {}
+    });
+
+    const header = document.getElementById("siteHeader");
+    window.addEventListener("scroll", () => {
+      header.classList.toggle("scrolled", window.scrollY > 8);
+    }, { passive: true });
+
+    applyLang(currentLang);
+  </script>
+</body>
+</html>

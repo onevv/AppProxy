@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://onevv.github.io/AppProxy/sitemap.xml
